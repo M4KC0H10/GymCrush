@@ -44,22 +44,26 @@ useEffect(() => {
   const checkUserInDb = async () => {
     const tg = (window as any).Telegram?.WebApp;
     const tgUser = tg?.initDataUnsafe?.user;
-    
-    // Если мы не в Телеграме, ничего не делаем (чтобы не было ошибок в браузере)
-    if (!tgUser) return; 
+
+    if (!tgUser) {
+      alert("ВНИМАНИЕ: tgUser пустой! Мы не в Телеграме или он не передал данные.");
+      return;
+    }
 
     try {
-      // Ищем пользователя по его Telegram ID
-      const { data } = await supabase
+      // Ищем пользователя
+      const { data, error } = await supabase
         .from('users')
         .select('*')
         .eq('telegram_id', tgUser.id)
         .maybeSingle();
 
+      if (error) throw error;
+
       if (data) {
         console.log("Пользователь найден в базе:", data);
       } else {
-        // Если не нашли — создаем нового
+        // Создаем нового
         const { error: insertError } = await supabase
           .from('users')
           .insert([{
@@ -67,12 +71,13 @@ useEffect(() => {
             name: tgUser.first_name + (tgUser.last_name ? ` ${tgUser.last_name}` : ''),
             photo_url: tgUser.photo_url || null,
           }]);
-          
+
         if (insertError) throw insertError;
         console.log("Новый пользователь создан в базе!");
       }
-    } catch (err) {
-      alert("ОШИБКА БД: " + JSON.stringify(err));
+    } catch (err: any) {
+      alert("ОШИБКА БД (App.tsx): " + JSON.stringify(err));
+      console.error("Ошибка БД:", err);
     }
   };
 
