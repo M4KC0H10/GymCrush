@@ -54,7 +54,7 @@ useEffect(() => {
         .from('users')
         .select('*')
         .eq('telegram_id', tgUser.id)
-        .single();
+        .maybeSingle();
 
       if (data) {
         console.log("Пользователь найден в базе:", data);
