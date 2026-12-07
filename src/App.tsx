@@ -72,7 +72,7 @@ useEffect(() => {
         console.log("Новый пользователь создан в базе!");
       }
     } catch (err) {
-      console.error("Ошибка БД:", err);
+      alert("ОШИБКА БД: " + JSON.stringify(err));
     }
   };
 
