@@ -50,7 +50,7 @@ useEffect(() => {
 
     try {
       // Ищем пользователя по его Telegram ID
-      const { data, error } = await supabase
+      const { data } = await supabase
         .from('users')
         .select('*')
         .eq('telegram_id', tgUser.id)
