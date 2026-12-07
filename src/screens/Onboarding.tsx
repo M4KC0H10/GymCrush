@@ -2,6 +2,7 @@ import { useMemo, useState, type ChangeEvent } from 'react';
 import { CATALOG, gymsForCity } from '@/data/catalog';
 import { useStore } from '@/store';
 import { DAY_KEYS, DAY_LABELS, GOAL_LABELS, TIME_LABELS, type DayKey, type Gender, type Goal, type TimeSlot } from '@/types';
+import { supabase } from '../supabaseClient';
 
 const STEPS = ['Кто вы', 'Город', 'Ваши залы', 'Расписание', 'Цель', 'Фото'];
 
@@ -327,7 +328,7 @@ export function Onboarding() {
           </button>
         )}
         <button
-          onClick={() => {
+                   onClick={async () => {
             if (!canNext) {
               setError(
                 step === 0
@@ -340,6 +341,26 @@ export function Onboarding() {
               );
               return;
             }
+
+            // Если это последний шаг — сохраняем в Supabase
+            if (step === STEPS.length - 1) {
+              try {
+                const tg = (window as any).Telegram?.WebApp;
+                const tgUser = tg?.initDataUnsafe?.user;
+                if (tgUser) {
+                  await supabase.from('users').update({
+                    age: Number(age),
+                    city: city,
+                    gym_id: gyms.join(', '),
+                    bio: bio.trim(),
+                  }).eq('telegram_id', tgUser.id);
+                  console.log('✅ Данные сохранены в Supabase!');
+                }
+              } catch (e) {
+                console.error('Ошибка БД:', e);
+              }
+            }
+            
             finish();
           }}
           className="pressable flex-1 rounded-2xl bg-[color:var(--brand)] py-3.5 text-[15px] font-bold text-white"
