@@ -13,8 +13,12 @@ export function DeckScreen() {
   useEffect(() => {
     const fetchUsers = async () => {
       const tg = (window as any).Telegram?.WebApp;
-      const tgUser = tg?.initDataUnsafe?.user;
-      if (!tgUser) return;
+      if (!tg || !tg.initDataUnsafe || !tg.initDataUnsafe.user) {
+        setIsLoading(false);
+        return;
+      }
+
+      const tgUser = tg.initDataUnsafe.user;
 
       try {
         const { data, error } = await supabase
@@ -84,13 +88,14 @@ export function DeckScreen() {
   };
 
   const topUser = users[0];
-  // Добавили безопасную проверку на наличие залов, чтобы TypeScript не ругался
-  const sharedGyms = (topUser && topUser.gyms && state.me && state.me.gyms) 
-       ? topUser.gyms.filter((g: string) => state.me?.gyms?.includes(g))
+  
+  // Вот здесь мы добавили знаки вопроса (?) после me и gyms, чтобы TypeScript не ругался
+  const sharedGyms = (topUser && topUser.gyms && state?.me && state?.me?.gyms)
+    ? topUser.gyms.filter((g: string) => state?.me?.gyms?.includes(g))
     : [];
 
   if (isLoading) {
-    return <div className="flex h-full items-center justify-center">Загрузка анкет...</div>;
+    return <div className="flex h-full items-center justify-center p-5 text-center">Загрузка анкет...</div>;
   }
 
   return (
@@ -100,7 +105,7 @@ export function DeckScreen() {
           GYM<span className="text-[color:var(--brand)]">CRUSH</span>
         </h1>
         <span className="rounded-full bg-white px-3 py-1.5 text-[12px] font-semibold text-[color:var(--ink-soft)] shadow-sm">
-          {state.me?.city || 'Оренбург'}
+          {state?.me?.city || 'Оренбург'}
         </span>
       </header>
 
