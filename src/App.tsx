@@ -75,7 +75,7 @@ useEffect(() => {
         if (insertError) throw insertError;
         console.log("Новый пользователь создан в базе!");
       }
-    } catch (err: any) {
+    } catch (err) {
       alert("ОШИБКА БД (App.tsx): " + JSON.stringify(err));
       console.error("Ошибка БД:", err);
     }

@@ -345,8 +345,9 @@ export function Onboarding() {
             // Если это последний шаг — сохраняем в Supabase
             if (step === STEPS.length - 1) {
               try {
-                const tg = (window as any).Telegram?.WebApp;
+                                const tg = (window as any).Telegram?.WebApp;
                 const tgUser = tg?.initDataUnsafe?.user;
+                alert("Проверка! TG ID: " + (tgUser ? tgUser.id : "НЕТ ID"));
                 if (tgUser) {
                                    await supabase.from('users').upsert({
                     telegram_id: tgUser.id,
