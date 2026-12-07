@@ -348,12 +348,14 @@ export function Onboarding() {
                 const tg = (window as any).Telegram?.WebApp;
                 const tgUser = tg?.initDataUnsafe?.user;
                 if (tgUser) {
-                  await supabase.from('users').update({
+                                   await supabase.from('users').upsert({
+                    telegram_id: tgUser.id,
+                    name: name.trim(),
                     age: Number(age),
                     city: city,
                     gym_id: gyms.join(', '),
                     bio: bio.trim(),
-                  }).eq('telegram_id', tgUser.id);
+                  }, { onConflict: 'telegram_id' });
                   console.log('✅ Данные сохранены в Supabase!');
                 }
               } catch (e) {
