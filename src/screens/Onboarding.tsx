@@ -357,6 +357,7 @@ export function Onboarding() {
                   console.log('✅ Данные сохранены в Supabase!');
                 }
               } catch (e) {
+                alert('Ошибка базы: ' + JSON.stringify(e));
                 console.error('Ошибка БД:', e);
               }
             }
