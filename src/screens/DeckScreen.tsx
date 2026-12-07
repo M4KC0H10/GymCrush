@@ -5,12 +5,11 @@ import { hapticLight } from '@/lib/tg';
 import { supabase } from '../supabaseClient';
 
 export function DeckScreen() {
-  const { state, dispatch } = useStore();
+  const { state } = useStore();
   const [users, setUsers] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [justSwiped, setJustSwiped] = useState(0);
 
-  // Загружаем реальных пользователей из базы
   useEffect(() => {
     const fetchUsers = async () => {
       const tg = (window as any).Telegram?.WebApp;
@@ -18,7 +17,6 @@ export function DeckScreen() {
       if (!tgUser) return;
 
       try {
-        // Берем всех, кроме себя самого
         const { data, error } = await supabase
           .from('users')
           .select('*')
@@ -26,7 +24,6 @@ export function DeckScreen() {
 
         if (error) throw error;
 
-        // Превращаем данные из базы в формат, который ждет карточка
         const formattedUsers = (data || []).map((u: any) => ({
           id: String(u.telegram_id),
           name: u.name || 'Без имени',
@@ -35,7 +32,7 @@ export function DeckScreen() {
           gyms: u.gym_id ? u.gym_id.split(', ') : [],
           bio: u.bio || '',
           photo: u.photo_url || null,
-          days: ['tue', 'thu', 'sun'], // Заглушки для расписания
+          days: ['tue', 'thu', 'sun'],
           time: 'evening',
           goal: 'both'
         }));
@@ -57,14 +54,12 @@ export function DeckScreen() {
     
     hapticLight();
     
-    // Если свайп вправо — сохраняем лайк в базу
     if (dir === 'right') {
       try {
         const tg = (window as any).Telegram?.WebApp;
         const tgUser = tg?.initDataUnsafe?.user;
         
         if (tgUser) {
-          // Находим свой ID в базе (UUID) по telegram_id
           const { data: myData } = await supabase
             .from('users')
             .select('id')
@@ -72,10 +67,9 @@ export function DeckScreen() {
             .maybeSingle();
 
           if (myData) {
-            // Записываем лайк
             await supabase.from('likes').insert([{
               from_user: myData.id,
-              to_user: top.id, // В базе это telegram_id, нужно быть аккуратнее, но пока оставим так для теста
+              to_user: top.id,
               is_like: true
             }]);
           }
@@ -85,14 +79,14 @@ export function DeckScreen() {
       }
     }
 
-    // Убираем карточку с экрана
     setUsers((prev) => prev.slice(1));
     setJustSwiped((n) => n + 1);
   };
 
   const topUser = users[0];
-  const sharedGyms = topUser
-    ? topUser.gyms.filter((g: string) => state.me?.gyms.includes(g))
+  // Добавили безопасную проверку на наличие залов, чтобы TypeScript не ругался
+  const sharedGyms = (topUser && topUser.gyms && state.me && state.me.gyms) 
+       ? topUser.gyms.filter((g: string) => state.me?.gyms?.includes(g))
     : [];
 
   if (isLoading) {
