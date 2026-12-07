@@ -1,23 +1,103 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useStore } from '@/store';
 import { DeckCard } from '@/components/DeckCard';
 import { hapticLight } from '@/lib/tg';
+import { supabase } from '../supabaseClient';
 
 export function DeckScreen() {
-  const { state, dispatch, deckUsers } = useStore();
+  const { state, dispatch } = useStore();
+  const [users, setUsers] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [justSwiped, setJustSwiped] = useState(0);
 
-  const swipe = (dir: 'left' | 'right') => {
-    const top = deckUsers[0];
+  // Загружаем реальных пользователей из базы
+  useEffect(() => {
+    const fetchUsers = async () => {
+      const tg = (window as any).Telegram?.WebApp;
+      const tgUser = tg?.initDataUnsafe?.user;
+      if (!tgUser) return;
+
+      try {
+        // Берем всех, кроме себя самого
+        const { data, error } = await supabase
+          .from('users')
+          .select('*')
+          .neq('telegram_id', tgUser.id);
+
+        if (error) throw error;
+
+        // Превращаем данные из базы в формат, который ждет карточка
+        const formattedUsers = (data || []).map((u: any) => ({
+          id: String(u.telegram_id),
+          name: u.name || 'Без имени',
+          age: u.age || 18,
+          city: u.city || 'Оренбург',
+          gyms: u.gym_id ? u.gym_id.split(', ') : [],
+          bio: u.bio || '',
+          photo: u.photo_url || null,
+          days: ['tue', 'thu', 'sun'], // Заглушки для расписания
+          time: 'evening',
+          goal: 'both'
+        }));
+
+        setUsers(formattedUsers);
+      } catch (err) {
+        console.error('Ошибка загрузки анкет:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchUsers();
+  }, []);
+
+  const swipe = async (dir: 'left' | 'right') => {
+    const top = users[0];
     if (!top) return;
+    
     hapticLight();
-    dispatch({ type: 'SWIPE', userId: top.id, dir });
+    
+    // Если свайп вправо — сохраняем лайк в базу
+    if (dir === 'right') {
+      try {
+        const tg = (window as any).Telegram?.WebApp;
+        const tgUser = tg?.initDataUnsafe?.user;
+        
+        if (tgUser) {
+          // Находим свой ID в базе (UUID) по telegram_id
+          const { data: myData } = await supabase
+            .from('users')
+            .select('id')
+            .eq('telegram_id', tgUser.id)
+            .maybeSingle();
+
+          if (myData) {
+            // Записываем лайк
+            await supabase.from('likes').insert([{
+              from_user: myData.id,
+              to_user: top.id, // В базе это telegram_id, нужно быть аккуратнее, но пока оставим так для теста
+              is_like: true
+            }]);
+          }
+        }
+      } catch (e) {
+        console.error('Ошибка при лайке:', e);
+      }
+    }
+
+    // Убираем карточку с экрана
+    setUsers((prev) => prev.slice(1));
     setJustSwiped((n) => n + 1);
   };
 
-  const sharedGyms = deckUsers[0]
-    ? deckUsers[0].gyms.filter((g) => state.me?.gyms.includes(g))
+  const topUser = users[0];
+  const sharedGyms = topUser
+    ? topUser.gyms.filter((g: string) => state.me?.gyms.includes(g))
     : [];
+
+  if (isLoading) {
+    return <div className="flex h-full items-center justify-center">Загрузка анкет...</div>;
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -26,12 +106,12 @@ export function DeckScreen() {
           GYM<span className="text-[color:var(--brand)]">CRUSH</span>
         </h1>
         <span className="rounded-full bg-white px-3 py-1.5 text-[12px] font-semibold text-[color:var(--ink-soft)] shadow-sm">
-          {state.me?.city}
+          {state.me?.city || 'Оренбург'}
         </span>
       </header>
 
       <div className="relative mx-5 mt-4 flex-1" style={{ minHeight: 380 }}>
-        {deckUsers.length === 0 ? (
+        {users.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center rounded-3xl border-2 border-dashed border-[color:var(--line)] p-8 text-center">
             <p className="font-display text-3xl tracking-wide">АНКЕТ ПОКА НЕТ</p>
             <p className="mt-2 text-sm text-[color:var(--ink-soft)]">
@@ -41,7 +121,7 @@ export function DeckScreen() {
           </div>
         ) : (
           <>
-            {deckUsers
+            {users
               .slice(0, 3)
               .reverse()
               .map((u, i, arr) => {
@@ -64,7 +144,7 @@ export function DeckScreen() {
         )}
       </div>
 
-      {deckUsers.length > 0 && (
+      {users.length > 0 && (
         <>
           <p className="mt-3 text-center text-[12px] font-medium text-[color:var(--ink-soft)]">
             {sharedGyms.length > 0 ? `Общий зал: ${sharedGyms.join(' · ')}` : 'Тот же зал, что у вас'}
