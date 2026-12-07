@@ -78,33 +78,9 @@ useEffect(() => {
 
   checkUserInDb();
 }, []);
-    return (
-    <>
-      {/* ВРЕМЕННАЯ КНОПКА ДЛЯ ТЕСТА */}
-      <button 
-        onClick={async () => {
-          alert('Кнопка нажата! Пробуем записать в базу...');
-          const { error } = await supabase.from('users').insert([{
-            telegram_id: 999999999, // Тестовый ID
-            name: 'Тестовый Пользователь',
-            age: 99,
-            city: 'Тестоград'
-          }]).select();
-          
-          if (error) {
-            alert('ОШИБКА БАЗЫ: ' + JSON.stringify(error));
-          } else {
-            alert('УСПЕХ! Данные добавлены!');
-          }
-        }}
-        style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9999, background: 'red', color: 'white', padding: '20px', fontSize: '20px', width: '100%', textAlign: 'center' }}
-      >
-        ТЕСТ БАЗЫ ДАННЫХ
-      </button>
-
-      <StoreProvider>
-        <Shell />
-      </StoreProvider>
-    </>
+  return (
+    <StoreProvider>
+      <Shell />
+    </StoreProvider>
   );
 }
