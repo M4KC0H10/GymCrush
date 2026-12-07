@@ -84,7 +84,7 @@ useEffect(() => {
       <button 
         onClick={async () => {
           alert('Кнопка нажата! Пробуем записать в базу...');
-          const { data, error } = await supabase.from('users').insert([{
+          const { error } = await supabase.from('users').insert([{
             telegram_id: 999999999, // Тестовый ID
             name: 'Тестовый Пользователь',
             age: 99,
