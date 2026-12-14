@@ -13,12 +13,11 @@ export function DeckScreen() {
   useEffect(() => {
     const fetchUsers = async () => {
       const tg = (window as any).Telegram?.WebApp;
-      if (!tg || !tg.initDataUnsafe || !tg.initDataUnsafe.user) {
+      const tgUser = tg?.initDataUnsafe?.user;
+      if (!tgUser) {
         setIsLoading(false);
         return;
       }
-
-      const tgUser = tg.initDataUnsafe.user;
 
       try {
         const { data, error } = await supabase
@@ -29,6 +28,7 @@ export function DeckScreen() {
         if (error) throw error;
 
         const formattedUsers = (data || []).map((u: any) => ({
+          uuid: u.id, // UUID из базы
           id: String(u.telegram_id),
           name: u.name || 'Без имени',
           age: u.age || 18,
@@ -64,6 +64,7 @@ export function DeckScreen() {
         const tgUser = tg?.initDataUnsafe?.user;
         
         if (tgUser) {
+          // 1. Находим мой профиль в базе
           const { data: myData } = await supabase
             .from('users')
             .select('id')
@@ -71,11 +72,39 @@ export function DeckScreen() {
             .maybeSingle();
 
           if (myData) {
+            // 2. Сохраняем мой лайк
             await supabase.from('likes').insert([{
               from_user: myData.id,
-              to_user: top.id,
+              to_user: top.uuid,
               is_like: true
             }]);
+
+            // 3. Проверяем, лайкнул ли он меня
+            const { data: mutualLike } = await supabase
+              .from('likes')
+              .select('*')
+              .eq('from_user', top.uuid)
+              .eq('to_user', myData.id)
+              .maybeSingle();
+
+            // 4. Если взаимно — создаем мэтч
+            if (mutualLike) {
+              // Проверяем, нет ли уже такого мэтча
+              const { data: existingMatch } = await supabase
+                .from('matches')
+                .select('*')
+                .or(`and(user1.eq.${myData.id},user2.eq.${top.uuid}),and(user1.eq.${top.uuid},user2.eq.${myData.id})`)
+                .maybeSingle();
+
+              if (!existingMatch) {
+                await supabase.from('matches').insert([{
+                  user1: myData.id,
+                  user2: top.uuid
+                }]);
+              }
+              
+              alert(`🎉 ЭТО ВЗАИМНО! Вы с ${top.name} понравились друг другу!`);
+            }
           }
         }
       } catch (e) {
@@ -88,8 +117,6 @@ export function DeckScreen() {
   };
 
   const topUser = users[0];
-  
-  // Вот здесь мы добавили знаки вопроса (?) после me и gyms, чтобы TypeScript не ругался
   const sharedGyms = (topUser && topUser.gyms && state?.me && state?.me?.gyms)
     ? topUser.gyms.filter((g: string) => state?.me?.gyms?.includes(g))
     : [];
@@ -114,8 +141,7 @@ export function DeckScreen() {
           <div className="flex h-full flex-col items-center justify-center rounded-3xl border-2 border-dashed border-[color:var(--line)] p-8 text-center">
             <p className="font-display text-3xl tracking-wide">АНКЕТ ПОКА НЕТ</p>
             <p className="mt-2 text-sm text-[color:var(--ink-soft)]">
-              Вы просмотрели всех, кто тренируется в ваших залах. Загляните позже — новые люди
-              регистрируются каждый день.
+              Вы просмотрели всех, кто тренируется в ваших залах. Загляните позже.
             </p>
           </div>
         ) : (
@@ -151,7 +177,6 @@ export function DeckScreen() {
           <div className="flex items-center justify-center gap-5 pb-6 pt-3">
             <button
               onClick={() => swipe('left')}
-              aria-label="Пропустить"
               className="pressable flex h-14 w-14 items-center justify-center rounded-full bg-white shadow-md"
             >
               <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--danger)" strokeWidth="3" strokeLinecap="round">
@@ -160,7 +185,6 @@ export function DeckScreen() {
             </button>
             <button
               onClick={() => swipe('right')}
-              aria-label="Нравится"
               className="pressable flex h-16 w-16 items-center justify-center rounded-full bg-[color:var(--brand)] shadow-[0_10px_24px_-8px_rgba(0,100,230,0.7)]"
             >
               <svg width="30" height="30" viewBox="0 0 24 24" fill="white" aria-hidden>
