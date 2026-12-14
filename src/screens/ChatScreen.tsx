@@ -1,36 +1,180 @@
 import { useEffect, useRef, useState } from 'react';
-import { getUser, useStore } from '@/store';
+import { useStore } from '@/store';
 import { tg } from '@/lib/tg';
+import { supabase } from '../supabaseClient';
+
+interface MessageItem {
+  id: string;
+  fromMe: boolean;
+  text: string;
+  created_at: string;
+}
 
 export function ChatScreen() {
   const { state, dispatch } = useStore();
-  const user = state.chatWith ? getUser(state.chatWith) : null;
   const [text, setText] = useState('');
+  const [messages, setMessages] = useState<MessageItem[]>([]);
+  const [otherUser, setOtherUser] = useState<any>(null);
+  const [matchId, setMatchId] = useState<string | null>(null);
+  const [myId, setMyId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const messages = user ? (state.chats[user.id] ?? []) : [];
 
+  // 1. Загружаем данные о собеседнике, мэтче и сообщениях
+  useEffect(() => {
+    const loadChat = async () => {
+      const currentTgUser = (window as any).Telegram?.WebApp?.initDataUnsafe?.user;
+      const otherTgId = state.chatWith ? Number(state.chatWith) : null;
+
+      if (!currentTgUser || !otherTgId) {
+        setIsLoading(false);
+        return;
+      }
+
+      try {
+        // Мой профиль в базе
+        const { data: myData } = await supabase
+          .from('users')
+          .select('id')
+          .eq('telegram_id', currentTgUser.id)
+          .maybeSingle();
+
+        if (!myData) {
+          setIsLoading(false);
+          return;
+        }
+        setMyId(myData.id);
+
+        // Профиль собеседника
+        const { data: otherData } = await supabase
+          .from('users')
+          .select('*')
+          .eq('telegram_id', otherTgId)
+          .maybeSingle();
+
+        if (!otherData) {
+          setIsLoading(false);
+          return;
+        }
+        setOtherUser(otherData);
+
+        // Ищем мэтч между нами
+        const { data: matchData } = await supabase
+          .from('matches')
+          .select('*')
+          .or(`and(user1.eq.${myData.id},user2.eq.${otherData.id}),and(user1.eq.${otherData.id},user2.eq.${myData.id})`)
+          .maybeSingle();
+
+        if (!matchData) {
+          setIsLoading(false);
+          return;
+        }
+        setMatchId(matchData.id);
+
+        // Загружаем сообщения этого мэтча
+        const { data: msgs } = await supabase
+          .from('messages')
+          .select('*')
+          .eq('match_id', matchData.id)
+          .order('created_at', { ascending: true });
+
+        setMessages(
+          (msgs || []).map((m: any) => ({
+            id: m.id,
+            fromMe: m.sender_id === myData.id,
+            text: m.text,
+            created_at: m.created_at,
+          }))
+        );
+      } catch (err) {
+        console.error('Ошибка загрузки чата:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadChat();
+  }, [state.chatWith]);
+
+  // 2. Автообновление новых сообщений каждые 3 секунды
+  useEffect(() => {
+    if (!matchId || !myId) return;
+
+    const interval = setInterval(async () => {
+      const { data: msgs } = await supabase
+        .from('messages')
+        .select('*')
+        .eq('match_id', matchId)
+        .order('created_at', { ascending: true });
+
+      if (msgs) {
+        setMessages(
+          msgs.map((m: any) => ({
+            id: m.id,
+            fromMe: m.sender_id === myId,
+            text: m.text,
+            created_at: m.created_at,
+          }))
+        );
+      }
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [matchId, myId]);
+
+  // Скролл вниз при новом сообщении
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length]);
 
+  // Кнопка «Назад» в Telegram
   useEffect(() => {
     const back = tg?.BackButton;
-    if (!back || !user) return;
+    if (!back || !otherUser) return;
     const close = () => dispatch({ type: 'CLOSE_CHAT' });
     back.show();
     back.onClick(close);
     return () => back.hide();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]);
+  }, [otherUser, dispatch]);
 
-  if (!user) return null;
-
-  const send = () => {
+  const send = async () => {
     const t = text.trim();
-    if (!t) return;
-    dispatch({ type: 'SEND_MESSAGE', userId: user.id, text: t });
+    if (!t || !matchId || !myId) return;
+
     setText('');
+
+    try {
+      const { data, error } = await supabase
+        .from('messages')
+        .insert([{
+          match_id: matchId,
+          sender_id: myId,
+          text: t,
+        }])
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: data.id,
+          fromMe: true,
+          text: data.text,
+          created_at: data.created_at,
+        },
+      ]);
+    } catch (err) {
+      console.error('Ошибка отправки сообщения:', err);
+    }
   };
+
+  if (isLoading) {
+    return <div className="flex h-full items-center justify-center">Загрузка чата...</div>;
+  }
+
+  if (!otherUser) return null;
 
   return (
     <div className="flex h-full flex-col">
@@ -44,13 +188,19 @@ export function ChatScreen() {
             <path d="M15 18l-6-6 6-6" />
           </svg>
         </button>
-        <img src={user.photo} alt={user.name} className="h-10 w-10 rounded-xl object-cover object-top" />
+        {otherUser.photo_url ? (
+          <img src={otherUser.photo_url} alt={otherUser.name} className="h-10 w-10 rounded-xl object-cover object-top" />
+        ) : (
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e8f1fe] font-bold text-[color:var(--brand)]">
+            {otherUser.name?.charAt(0)?.toUpperCase()}
+          </div>
+        )}
         <div>
           <p className="text-[15px] font-bold leading-tight">
-            {user.name}, {user.age}
+            {otherUser.name}, {otherUser.age}
           </p>
           <p className="text-[12px] text-[color:var(--ink-soft)]">
-            {user.online ? 'В зале сейчас' : user.gyms[0]}
+            {otherUser.gym_id || 'Тот же зал'}
           </p>
         </div>
       </header>
@@ -58,8 +208,7 @@ export function ChatScreen() {
       <div className="flex-1 space-y-2 overflow-y-auto px-4 py-4 no-scrollbar">
         {messages.length === 0 && (
           <p className="mt-8 text-center text-[13px] text-[color:var(--ink-soft)]">
-            Вы с {user.name} понравились друг другу. Первое сообщение — самое простое: «Привет,
-            увидел(а) тебя в зале…»
+            Вы с {otherUser.name} понравились друг другу. Первое сообщение — самое простое: «Привет, увидел(а) тебя в зале…»
           </p>
         )}
         {messages.map((m) => (

@@ -15,7 +15,7 @@ const TABS: { key: TabKey; label: string; icon: ReactNode }[] = [
   },
   {
     key: 'matches',
-    label: 'Пары',
+    label: 'Чаты',
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6.3a5 5 0 1 1 7.5 6.3Z" />
